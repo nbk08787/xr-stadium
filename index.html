@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><title>XR STADIUM 試作版</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#eef6ff;overflow:hidden;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;touch-action:manipulation}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.h{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:3px solid #ffe23d;border-radius:50%;color:#ffe23d;display:none;place-items:center;font-weight:800;font-size:14px;touch-action:none;cursor:grab;background:#0008;z-index:3}
+.warp .h{display:grid}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 10px calc(10px + env(safe-area-inset-bottom));z-index:5;transition:opacity .3s}
+.hide #bar,.play #bar{opacity:0;pointer-events:none}
+button,select,input[type=text]{font:inherit;font-size:15px;color:#eef6ff;background:#131a26;border:1px solid #3b4a63;border-radius:6px;padding:10px 14px;min-height:44px}
+button{cursor:pointer;font-weight:700}
+button.on{background:#ffe23d;color:#111;border-color:#ffe23d}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffe23d;outline-offset:2px}
+#set{position:fixed;right:0;top:0;bottom:0;width:min(400px,100%);background:#0b1019f5;border-left:1px solid #2b374b;padding:16px;overflow:auto;z-index:10;display:none;line-height:1.6;font-size:14px}
+#set.open{display:block}
+#set h2{font-size:16px;margin:20px 0 6px;color:#ffe23d}
+#set p{margin:4px 0 8px;color:#b9c7da}
+#set label{display:block;margin:10px 0}
+#set input[type=range]{width:100%;height:32px;accent-color:#ffe23d}
+#set input[type=text],#set select{width:100%}
+#cam{width:100%;background:#000;border:1px solid #3b4a63;display:block;cursor:crosshair}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#msg{min-height:1.6em;color:#ffe23d;font-weight:700}
+</style></head><body>
+<canvas id="stage"></canvas>
+<div class="h" data-i="0">上</div><div class="h" data-i="1">右</div><div class="h" data-i="2">下</div><div class="h" data-i="3">左</div>
+<div id="bar">
+<button id="done" class="on" style="display:none">位置合わせを終わる</button><button id="go" class="on">スタート</button>
+<button data-mode="battle">2人バトル</button><button data-mode="game">1人ゲーム</button>
+<button id="open">設定</button><button id="full">全画面</button>
+</div>
+<div id="set" aria-label="設定">
+<div class="row" style="justify-content:space-between"><b style="font-size:18px">設定</b><button id="close">閉じる</button></div>
+<div id="msg" role="status"></div>
+<h2>1. 投影をスタジアムに合わせる</h2>
+<p>黄色い4つの丸を、本物のスタジアムのふちの上・右・下・左へドラッグします。</p>
+<div class="row"><button id="warp">位置合わせ</button><button id="unwarp">リセット</button></div>
+<h2>2. カメラをつなぐ</h2>
+<select id="det" aria-label="カメラの種類"><option value="green">iPhoneなど普通のカメラ（緑で検出）</option><option value="ir">赤外線カメラ</option></select><div style="height:8px"></div>
+<select id="dev" aria-label="カメラ"><option value="">標準のカメラ</option></select>
+<div class="row" style="margin:8px 0"><button id="camon">カメラ開始</button><button id="camoff">デモに戻す</button></div>
+<canvas id="cam" width="320" height="240"></canvas>
+<p id="tap">映像の中で、スタジアムのふちを 上→右→下→左 の順にタップします。</p>
+<div class="row"><button id="retap">タップし直す</button><button id="bg">背景を記録</button></div>
+<p>背景の記録は、コマも手も入っていない状態で行います。普通のカメラでは、続けて赤と青の光を投影し、色のもれを測ります。部屋には弱い白い照明を残してください。白いコマは床と見分けられないので、色の濃いコマを使います。</p>
+<h2>3. 調整</h2>
+<label>検出しきい値 <b id="v_th"></b><input type="range" id="th" min="8" max="90"></label>
+<label>先読み（遅延の補正） <b id="v_lat"></b>ms<input type="range" id="lat" min="0" max="200" step="5"></label>
+<label>スタジアムの直径 <b id="v_cm"></b>cm<input type="range" id="cm" min="25" max="70"></label>
+<label>ダッシュと判定する速さ <b id="v_dash"></b>（×0.1 m/s）<input type="range" id="dash" min="4" max="60"></label>
+<label><input type="checkbox" id="vis"> 床の演出を減らす（追跡が乱れるとき）</label>
+<label><input type="checkbox" id="auto"> 結果のあと自動でくり返す</label>
+<label><input type="checkbox" id="snd"> 効果音とかけ声</label>
+<h2>4. なまえ</h2>
+<input type="text" id="n0" maxlength="10" aria-label="1Pの名前"><div style="height:8px"></div><input type="text" id="n1" maxlength="10" aria-label="2Pの名前">
+<p style="margin-top:16px">キー操作　Space：スタート／S：設定／F：全画面／H：ボタンを隠す／1・2：手動でその人の勝ち</p>
+</div>
+<video id="video" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), cv=$('stage'), g=cv.getContext('2d');
+const COL=['#19e3ff','#ff3f62'], YEL='#ffe23d', R=440, TAU=Math.PI*2;
+let W=1600,H=1000,CX=800,CY=500;
+const cfg={th:28,lat:70,cm:39,dash:15,det:/iPhone|iPad|Android/.test(navigator.userAgent)?'green':'ir',auto:false,vis:false,snd:true,n0:'BLADER 1',n1:'BLADER 2',mode:'battle',warp:null,cam:null};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('xrstadium')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('xrstadium',JSON.stringify(cfg))}catch(e){}};
+const msg=t=>$('msg').textContent=t;
+
+/* ---------- homography ---------- */
+function solveH(s,d){ // 4 point pairs -> 3x3
+  const A=[];
+  for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];
+    A.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v]);}
+  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;
+    [A[c],A[p]]=[A[p],A[c]]; if(Math.abs(A[c][c])<1e-9)return null;
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<9;k++)A[r][k]-=f*A[c][k];}}
+  return A.map((r,i)=>r[8]/r[i]).concat(1);
+}
+const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+const ref=()=>[[CX,CY-R],[CX+R,CY],[CX,CY+R],[CX-R,CY]];
+function corners(){
+  if(cfg.warp)return cfg.warp.map(p=>[p[0]*innerWidth,p[1]*innerHeight]);
+  const availH=innerHeight-(document.body.classList.contains('hide')?0:70), s=Math.min(innerWidth/W,availH/H), ox=(innerWidth-W*s)/2, oy=(availH-H*s)/2;
+  return ref().map(p=>[ox+p[0]*s,oy+p[1]*s]);
+}
+function layout(){
+  const portrait=innerHeight>innerWidth;
+  W=portrait?1000:1600;H=portrait?1560:1000;CX=W/2;CY=H/2;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const c=corners(),h=solveH(ref(),c);
+  if(h)cv.style.transform=`matrix3d(${[h[0],h[3],0,h[6],h[1],h[4],0,h[7],0,0,1,0,h[2],h[5],0,h[8]].join(',')})`;
+  document.querySelectorAll('.h').forEach((e,i)=>{e.style.left=c[i][0]+'px';e.style.top=c[i][1]+'px'});
+}
+addEventListener('resize',()=>{layout();camH=null;calcCam()});
+document.querySelectorAll('.h').forEach((e,i)=>{
+  e.onpointerdown=ev=>e.setPointerCapture(ev.pointerId);
+  e.onpointermove=ev=>{if(!e.hasPointerCapture(ev.pointerId))return;
+    if(!cfg.warp)cfg.warp=corners().map(p=>[p[0]/innerWidth,p[1]/innerHeight]);
+    cfg.warp[i]=[ev.clientX/innerWidth,ev.clientY/innerHeight];layout();};
+  e.onpointerup=save;
+});
+
+/* ---------- sound ---------- */
+let ac;
+function tone(f,d,type='square',v=.12,to){ if(!cfg.snd)return;
+  ac=ac||new (window.AudioContext||webkitAudioContext)(); if(ac.state==='suspended')ac.resume();
+  const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);
+  if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(a).connect(ac.destination);o.start();o.stop(t+d);}
+function say(t){if(!cfg.snd||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=1.35;u.pitch=1.1;speechSynthesis.speak(u)}catch(e){}}
+
+/* ---------- game state ---------- */
+const newBey=(i,kind)=>({i,kind,x:0,y:0,vx:0,vy:0,on:false,lost:0,hp:100,trail:[],hits:0,dash:0,dashT:0,max:0,sum:0,n:0,spin:0,sp:0});
+let state='idle',stT=0,beys=[newBey(0,'sim'),newBey(1,'sim')],sparks=[],waves=[],flash=0,winner=-1,hitCd=0,lastCount=9,bt=0,reason='';
+let camOn=false,time=0;
+const toMs=v=>v/(2*R)*cfg.cm/100;
+function start(){
+  if(camOn&&!(camH&&bg)){msg('先に、ふちのタップと背景の記録をしてください');$('set').classList.add('open');return;}
+  const k=camOn?'cam':'sim';
+  beys=[newBey(0,k),newBey(1,cfg.mode==='game'?'virtual':k)];sparks=[];waves=[];winner=-1;state='count';stT=0;lastCount=9;bt=0;
+}
+function launch(b){const s=b.i?1:-1;b.on=true;b.x=s*R*.62;b.y=(Math.random()-.5)*160;const v=1000+Math.random()*350;b.vx=-s*v*.25;b.vy=s*v;}
+function finish(w,why){if(state!=='battle')return;winner=w;reason=why;state='result';stT=0;flash=1;
+  tone(520,.5,'sawtooth',.12,1400);say(w<0?'ひきわけ':(w===1&&cfg.mode==='game'?'ざんねん':'しょうり'));
+  for(let k=0;k<4;k++)waves.push({x:0,y:0,r:20,v:500+k*160,a:1,c:w<0?YEL:COL[w]});}
+function simulate(b,dt){
+  const r=Math.hypot(b.x,b.y)||1,nx=b.x/r,ny=b.y/r,e=.35+.65*b.hp/100;
+  if(b.dashT>0){ // rail run
+    b.dashT-=dt;const v=1900*e;b.vx=-ny*v-nx*(r-R*.9)*6;b.vy=nx*v-ny*(r-R*.9)*6;
+    if(b.dashT<=0){const o=beys[1-b.i],dx=o.x-b.x,dy=o.y-b.y,d=Math.hypot(dx,dy)||1;b.vx=dx/d*1500*e;b.vy=dy/d*1500*e;}
+  }else{
+    b.vx+=(-b.x*7-ny*620*e)*dt;b.vy+=(-b.y*7+nx*620*e)*dt;
+    b.vx+=(Math.random()-.5)*2600*dt;b.vy+=(Math.random()-.5)*2600*dt;
+    const f=Math.exp(-.75*dt);b.vx*=f;b.vy*=f;
+    const o=beys[1-b.i];if(b.kind==='sim'||o.on){const dx=o.x-b.x,dy=o.y-b.y,l=Math.hypot(dx,dy)||1,h=1500*e*(Math.sin(time*2.3+b.i*2.1)>.1?1:0);b.vx+=dx/l*h*dt;b.vy+=dy/l*h*dt}
+    if(r>R*.6&&b.hp>18&&Math.random()<dt*1.5){b.dashT=.35+Math.random()*.3;}
+  }
+  b.x+=b.vx*dt;b.y+=b.vy*dt;
+  const q=Math.hypot(b.x,b.y);if(q>R*.92){b.x*=R*.92/q;b.y*=R*.92/q;const d=(b.vx*b.x+b.vy*b.y)/(R*.92)**2;if(d>0){b.vx-=1.7*d*b.x;b.vy-=1.7*d*b.y;}}
+  b.hp-=dt*(b.kind==='virtual'?1.2:2.6);
+}
+const shown=b=>{ // where the light goes: predicted position for camera beys
+  if(b.kind!=='cam')return[b.x,b.y];
+  let x=b.x+b.vx*cfg.lat/1000,y=b.y+b.vy*cfg.lat/1000;const r=Math.hypot(x,y);if(r>R*.95){x*=R*.95/r;y*=R*.95/r}return[x,y];};
+function hit(a,b,rel){
+  const x=(a.x+b.x)/2,y=(a.y+b.y)/2,p=Math.min(1,rel/2200);hitCd=.14;a.hits++;b.hits++;flash=Math.max(flash,p*.5);
+  tone(1500+Math.random()*900,.1,'triangle',.2,400);tone(120,.15,'square',.1,50);
+  waves.push({x,y,r:10,v:500+700*p,a:1,c:'#fff'});
+  for(let k=0;k<14+34*p;k++){const t=Math.random()*TAU,v=200+Math.random()*1100*(.4+p);sparks.push({x,y,vx:Math.cos(t)*v,vy:Math.sin(t)*v,l:.25+Math.random()*.4,c:k%3?YEL:COL[k%2]});}
+  const dmg=3+p*9; for(const q of[a,b])if(q.kind!=='cam')q.hp-=dmg*(.6+Math.random()*.8);
+}
+function update(dt){
+  time+=dt;stT+=dt;flash=Math.max(0,flash-dt*2);hitCd-=dt;
+  if(state==='count'){const c=3-Math.floor(stT/.8);
+    if(c!==lastCount){lastCount=c;if(c>0){tone(440,.18);say(['','ワン','ツー','スリー'][c]);waves.push({x:0,y:0,r:380,v:-420,a:1,c:YEL});}
+      else{tone(880,.5,'sawtooth',.15,1500);say('ゴー、シュート！');state='battle';stT=0;flash=1;beys.forEach(b=>b.kind!=='cam'&&launch(b));}}}
+  if(state==='battle'||(state==='result'&&stT<1.2)){
+    bt+=state==='battle'?dt:0;
+    for(const b of beys){
+      if(!b.on)continue;
+      if(b.kind!=='cam')simulate(b,dt);
+      else if(performance.now()-lastFrame>250)b.lost+=dt;
+      b.sp=Math.hypot(b.vx,b.vy);b.max=Math.max(b.max,b.sp);b.sum+=b.sp*dt;b.n+=dt;b.spin+=dt*(12+b.sp*.02);
+      const fast=b.kind==='cam'?toMs(b.sp)>cfg.dash/10:b.dashT>0;
+      if(fast&&!b.fast){b.dash++;tone(300,.3,'sawtooth',.07,1200);} b.fast=fast;
+      const[p,q]=shown(b);b.trail.push({x:p,y:q,t:time,f:fast});while(b.trail.length&&time-b.trail[0].t>.55)b.trail.shift();
+    }
+    const[a,b]=beys;
+    if(a.on&&b.on&&hitCd<=0){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,rel=Math.hypot(a.vx-b.vx,a.vy-b.vy);
+      if(d<(a.kind==='cam'&&b.kind==='cam'?125:112)){hit(a,b,rel);const nx=dx/d,ny=dy/d,k=420+rel*.45;
+        if(a.kind!=='cam'){a.vx-=nx*k;a.vy-=ny*k;a.dashT=0}if(b.kind!=='cam'){b.vx+=nx*k;b.vy+=ny*k;b.dashT=0}}}
+    if(state==='battle'){
+      const out=beys.map(b=>b.kind==='cam'?b.on&&b.lost>1.2:b.hp<=0);
+      if(out[0]&&out[1])finish(-1,'ダブルノックアウト');else if(out[0])finish(1,beys[0].kind==='cam'?'オーバー':'スピン');else if(out[1])finish(0,beys[1].kind==='cam'?'オーバー':'スピン');
+      else if(camOn&&bt>8&&beys.some(b=>b.kind==='cam'&&!b.on)){state='idle';msg('コマを見つけられませんでした。しきい値か背景を見直してください');}
+    }
+  }
+  if(cfg.auto&&state==='result'&&stT>7&&!$('set').classList.contains('open'))start();
+  for(const s of sparks){s.l-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vx*=1-2.5*dt;s.vy*=1-2.5*dt}sparks=sparks.filter(s=>s.l>0);
+  for(const w of waves){w.r+=w.v*dt;w.a-=dt*1.5}waves=waves.filter(w=>w.a>0&&w.r>0);
+}
+
+/* ---------- draw ---------- */
+const font=(s,w=900)=>`italic ${w} ${s}px "Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif`;
+function text(t,x,y,s,c,al='center'){g.font=font(s);g.textAlign=al;g.textBaseline='middle';g.fillStyle=c;g.fillText(t,x,y);}
+function circle(r,c,w,a0=0,a1=TAU){g.beginPath();g.arc(0,0,r,a0,a1);g.strokeStyle=c;g.lineWidth=w;g.stroke();}
+function floor(){
+  const quiet=cfg.vis&&camOn&&state==='battle';
+  circle(R,quiet?'#223':'#3f5578',3); if(quiet)return;
+  const any=beys.some(b=>b.fast&&state==='battle');
+  for(let i=0;i<48;i++){const a=i/48*TAU+time*(any?2.4:.25);circle(R*.93,any?(i%2?YEL:'#fff'):(i%2?'#16324a':'#24507a'),any?16:9,a,a+.075);}
+  for(let i=0;i<3;i++){const a=-time*.5+i*TAU/3;circle(R*.68,'#1d4468',4,a,a+1.3);circle(R*.4,'#1d4468',3,-a,-a+.9);}
+  g.save();g.rotate(time*.12);g.strokeStyle='#15304a';g.lineWidth=26;g.beginPath();const k=R*.24;g.moveTo(-k,-k);g.lineTo(k,k);g.moveTo(k,-k);g.lineTo(-k,k);g.stroke();g.restore();
+}
+function drawBey(b){
+  if(!b.on||(state!=='battle'&&state!=='result'))return;const c=COL[b.i],t=b.trail,near=cfg.vis&&b.kind==='cam'?.12:0;
+  g.save();g.globalCompositeOperation='lighten';g.lineCap='round';
+  for(let k=1;k<t.length;k++){const age=time-t[k].t;if(age<near)continue;const q=1-age/.55;if(q<=0)continue;
+    g.beginPath();g.moveTo(t[k-1].x,t[k-1].y);g.lineTo(t[k].x,t[k].y);
+    g.globalAlpha=q*.35;g.strokeStyle=c;g.lineWidth=74*q+4;g.stroke();
+    g.globalAlpha=q*.9;g.strokeStyle=t[k].f?'#fff':c;g.lineWidth=16*q+1;g.stroke();}
+  const[x,y]=shown(b);g.translate(x,y);
+  if(!near){g.globalAlpha=.9;const gr=g.createRadialGradient(0,0,40,0,0,130);gr.addColorStop(0,c);gr.addColorStop(1,'transparent');g.fillStyle=gr;g.beginPath();g.arc(0,0,130,0,TAU);g.fill();
+    g.rotate(-b.spin*.35);for(let i=0;i<3;i++)circle(84,c,7,i*TAU/3,i*TAU/3+1.3);}
+  g.restore();
+  if(b.kind!=='cam'){g.save();g.translate(x,y);g.rotate(b.spin);
+    g.fillStyle='#0a0f18';g.beginPath();g.arc(0,0,54,0,TAU);g.fill();g.fillStyle=c;
+    for(let i=0;i<3;i++){g.rotate(TAU/3);g.beginPath();g.moveTo(16,-20);g.lineTo(60,-12);g.lineTo(46,26);g.lineTo(16,16);g.fill();}
+    g.fillStyle='#fff';g.beginPath();g.arc(0,0,15,0,TAU);g.fill();g.restore();}
+}
+function panel(b){
+  const port=H>W,x=port?40+b.i*480:(b.i?W-320:30),y=port?40:120,w=port?440:290,c=COL[b.i],vir=b.kind==='virtual';
+  g.save();g.translate(x,y);
+  g.fillStyle=c;g.fillRect(0,0,w,6);text(vir?'バーチャル':(b.i?cfg.n1:cfg.n0),0,44,38,c,'left');
+  const row=(l,v,yy)=>{text(l,0,yy,24,'#9fb4cf','left');text(v,w,yy,38,'#fff','right')};
+  if(port){row('スピード',toMs(b.sp).toFixed(1)+' m/s',96);row('ヒット',b.hits,144);row('ダッシュ',b.dash,192);}
+  else{row('スピード',toMs(b.sp).toFixed(1)+' m/s',120);row('さいこう',toMs(b.max).toFixed(1)+' m/s',190);row('ヒット',b.hits,260);row('ダッシュ',b.dash,330);}
+  const by=port?222:380;
+  if(b.kind!=='cam'){g.fillStyle='#1b2636';g.fillRect(0,by,w,18);g.fillStyle=b.hp<25?YEL:c;g.fillRect(0,by,w*Math.max(0,b.hp)/100,18);}
+  else text(b.on?(b.lost>.1?'さがしています':'追跡中'):'シュート待ち',0,by+8,24,b.on&&b.lost<.1?c:YEL,'left');
+  if(state==='result'){ // grade
+    const avg=b.n?b.sum/b.n:0,st=[['スピード',toMs(b.max)/1.4],['うごき',toMs(avg)/.7],['アタック',b.hits/14],['ダッシュ',b.dash/7]];
+    const sy=port?1310:570;st.forEach(([l,v],k)=>{const yy=sy+k*(port?46:62)-(port?40:0);text(l,0,yy,24,'#9fb4cf','left');const n=Math.max(1,Math.min(5,Math.round(v*5)));
+      for(let j=0;j<5;j++){g.fillStyle=j<n?c:'#1b2636';g.fillRect(w-150+j*31,yy-11,25,22)}});}
+  g.restore();
+}
+function draw(){
+  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.save();g.translate(CX,CY);floor();beys.forEach(drawBey);
+  g.save();g.globalCompositeOperation='lighter';
+  for(const w of waves){g.globalAlpha=w.a;circle(w.r,w.c,14*w.a+2)}
+  for(const s of sparks){g.globalAlpha=Math.min(1,s.l*3);g.strokeStyle=s.c;g.lineWidth=5;g.beginPath();g.moveTo(s.x,s.y);g.lineTo(s.x-s.vx*.035,s.y-s.vy*.035);g.stroke()}
+  if(flash>0&&!cfg.vis){g.globalAlpha=flash*.35;g.fillStyle='#fff';g.beginPath();g.arc(0,0,R,0,TAU);g.fill()}
+  g.restore();
+  if(state==='count'){const c=3-Math.floor(stT/.8),k=(stT%.8)/.8;text(c,0,0,360-110*k,YEL)}
+  if(state==='battle'&&stT<1){g.globalAlpha=1-stT;text('GO SHOOT!',0,0,130+50*stT,'#fff');g.globalAlpha=1}
+  if(state==='result'&&stT>.5){const lose=cfg.mode==='game'&&winner===1;g.fillStyle='#000c';g.fillRect(-R*.86,-120,R*1.72,240);
+    text(winner<0?'ひきわけ':lose?'ざんねん！':(winner?cfg.n1:cfg.n0)+' WIN!',0,-28,winner<0||lose?110:Math.min(100,1150/((winner?cfg.n1:cfg.n0).length+5)),winner<0?YEL:COL[winner]);text(reason+'　'+bt.toFixed(1)+'秒',0,66,40,'#fff');}
+  if(state==='idle'){text('XR STADIUM',0,-20,112,'#fff');text(cfg.mode==='game'?'1人ゲーム':'2人バトル',0,66,46,YEL)}
+  if(document.body.classList.contains('warp')){circle(R,YEL,6);g.beginPath();g.moveTo(-R,0);g.lineTo(R,0);g.moveTo(0,-R);g.lineTo(0,R);g.stroke()}
+  g.restore();beys.forEach(panel);
+  if(calib){g.fillStyle='#000';g.fillRect(0,0,W,H);if(calib.ph){g.fillStyle=calib.ph===1?'#f00':'#00f';g.beginPath();g.arc(CX,CY,R,0,TAU);g.fill()}}
+  else if(cfg.det==='green'&&camOn){g.globalCompositeOperation='multiply';g.fillStyle='#f0f';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'} // project no green
+}
+let last=performance.now(),moved=0;for(const k of['pointermove','pointerdown'])addEventListener(k,()=>moved=performance.now());
+
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;document.body.classList.toggle('play',!!document.fullscreenElement&&(state==='count'||state==='battle')&&n-moved>2500);update(dt);draw();requestAnimationFrame(loop)}
+
+/* ---------- camera tracking ---------- */
+const video=$('video'),cc=$('cam'),cx=cc.getContext('2d'),PW=320;let PH=240;
+const pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
+const LIN=Float32Array.from({length:256},(_,i)=>Math.pow(i/255,2.2)*255);
+let calib=null,ka=0,kb=0,camH=null,mask=null,bg=null,lastFrame=0,prevT=0,taps=cfg.cam||[],minA=20,expA=80,blobs=[],stream=null,seen=null,fps=0;
+function calcCam(){
+  if(taps.length<4){camH=null;return}
+  camH=solveH(taps.map(p=>[p[0]*PW,p[1]*PH]),ref().map(p=>[p[0]-CX,p[1]-CY]));if(!camH)return;
+  mask=new Uint8Array(PW*PH);let n=0;for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const[a,b]=ap(camH,x,y);if(a*a+b*b<(R*.97)**2){mask[y*PW+x]=1;n++}}
+  expA=n*.0145;minA=Math.max(6,expA*.22);
+}
+async function camStart(){
+  if(!navigator.mediaDevices?.getUserMedia){msg('この開き方ではカメラを使えません。ファイルを直接開かず、https:// で始まるURLをSafariで開いてください');return}
+  try{camStop();stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...($('dev').value?{deviceId:{exact:$('dev').value}}:{facingMode:'environment'}),width:{ideal:640},height:{ideal:480},frameRate:{ideal:120}}});
+    video.srcObject=stream;await video.play();camOn=true;navigator.wakeLock?.request('screen').catch(()=>{});state='idle';
+    PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;cc.width=PW;cc.height=PH;bg=null;calcCam();
+    const f=stream.getVideoTracks()[0].getSettings().frameRate;msg('カメラ接続中（'+Math.round(f||0)+'fps）');
+    const d=(await navigator.mediaDevices.enumerateDevices()).filter(q=>q.kind==='videoinput'),cur=$('dev').value;
+    $('dev').replaceChildren(new Option('標準のカメラ',''),...d.map((q,i)=>new Option(q.label||'カメラ'+(i+1),q.deviceId)));$('dev').value=cur;
+    const s=stream;const tick=()=>{if(stream!==s)return;process();video.requestVideoFrameCallback?video.requestVideoFrameCallback(tick):requestAnimationFrame(tick)};tick();
+  }catch(e){msg('カメラを開けませんでした（'+e.name+'）')}
+}
+function camStop(){stream?.getTracks().forEach(t=>t.stop());stream=null;camOn=false}
+function process(){
+  const now=performance.now(),dt=Math.min(.1,(now-prevT)/1000)||.016;prevT=now;lastFrame=now;fps+=(1/dt-fps)*.05;
+  grab();const im=px.getImageData(0,0,PW,PH),d=im.data,N=PW*PH,gray=new Float32Array(N),green=cfg.det==='green';
+  if(calib&&!calibStep(d,N,now))return preview();
+  if(green&&bg){ // remove projected red/blue that leaks into green, then cancel auto-exposure drift
+    const h=new Uint16Array(400);let n=0;
+    for(let i=0;i<N;i++){gray[i]=LIN[d[i*4+1]]-ka*LIN[d[i*4]]-kb*LIN[d[i*4+2]];if(mask&&mask[i]&&bg[i]>1&&!(i%5)){h[Math.max(0,Math.min(399,gray[i]/bg[i]*100|0))]++;n++}}
+    let c=0,m=0;while(m<399&&(c+=h[m])<n/2)m++;const gain=Math.max(.2,(m+.5)/100);for(let i=0;i<N;i++)gray[i]/=gain;
+  }else for(let i=0;i<N;i++)gray[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+  blobs=[];
+  if(bg&&mask&&camH){const m=new Uint8Array(N),st=[];for(let i=0;i<N;i++)m[i]=mask[i]&&(green?bg[i]-gray[i]>cfg.th/100*(bg[i]+2):Math.abs(gray[i]-bg[i])>cfg.th)?1:0;
+    for(let i=0;i<N;i++)if(m[i]){let n=0,sx=0,sy=0,sl=0;st.push(i);m[i]=0;
+      while(st.length){const p=st.pop(),x=p%PW,y=p/PW|0;n++;sx+=x;sy+=y;sl+=gray[p]/(bg[p]+2);
+        for(let oy=-1;oy<2;oy++)for(let ox=-1;ox<2;ox++){const X=x+ox,Y=y+oy;if(X>=0&&Y>=0&&X<PW&&Y<PH&&m[Y*PW+X]){m[Y*PW+X]=0;st.push(Y*PW+X)}}}
+      if(n>=minA&&n<expA*7){const[x,y]=ap(camH,sx/n,sy/n);blobs.push({x,y,n,lk:sl/n,px:sx/n,py:sy/n})}}
+    blobs.sort((a,b)=>b.n-a.n);blobs.length=Math.min(blobs.length,6);track(dt);}
+  preview();
+}
+function grab(){px.drawImage(video,0,0,PW,PH)}
+function preview(){
+  if($('set').classList.contains('open')){cx.drawImage(pc,0,0);cx.lineWidth=2;cx.strokeStyle=YEL;cx.fillStyle=YEL;
+    if(taps.length){cx.beginPath();taps.forEach((p,i)=>cx[i?'lineTo':'moveTo'](p[0]*PW,p[1]*PH));if(taps.length===4)cx.closePath();cx.stroke();taps.forEach(p=>cx.fillRect(p[0]*PW-3,p[1]*PH-3,6,6))}
+    cx.strokeStyle='#4dff88';blobs.forEach(b=>{cx.beginPath();cx.arc(b.px,b.py,Math.sqrt(b.n/Math.PI)+4,0,TAU);cx.stroke()})}
+}
+function calibStep(d,N,now){ // black -> red -> blue; returns true when finished
+  const c=calib;if(now<c.t)return false;const S=c.s[c.ph]||(c.s[c.ph]=[0,1,2].map(()=>new Float32Array(N)));
+  for(let i=0;i<N;i++)for(let k=0;k<3;k++)S[k][i]+=(cfg.det==='green'?LIN[d[i*4+k]]:d[i*4+k])/20;
+  if(++c.n<20)return false;c.n=0;c.t=now+700;
+  if(cfg.det==='green'&&c.ph<2){c.ph++;return false}
+  const[K,A,B]=c.s;bg=new Float32Array(N);calib=null;
+  if(!A){for(let i=0;i<N;i++)bg[i]=(K[0][i]*3+K[1][i]*6+K[2][i])/10;msg('背景を記録しました。スタートできます');return true}
+  const D=q=>[0,1,2].map(k=>{let t=0;for(let i=0;i<N;i++)if(mask[i])t+=q[k][i]-K[k][i];return t}),[r1,g1,b1]=D(A),[r2,g2,b2]=D(B),det=r1*b2-r2*b1;
+  ka=det>0?Math.max(0,Math.min(.8,(g1*b2-g2*b1)/det)):0;kb=det>0?Math.max(0,Math.min(.8,(r1*g2-r2*g1)/det)):0;
+  let lum=0,n=0;for(let i=0;i<N;i++){bg[i]=K[1][i]-ka*K[0][i]-kb*K[2][i];if(mask[i]){lum+=bg[i];n++}}
+  if(lum/n<2){bg=null;msg('暗すぎます。白い照明を少し足して、もう一度記録してください')}
+  else msg('記録しました（色のもれ 赤'+Math.round(ka*100)+'%・青'+Math.round(kb*100)+'%）。スタートできます');
+  return true;}
+const look=(b,q)=>b.lk==null||q.n>expA*1.7?0:Math.min(400,Math.abs(b.lk-q.lk)*600);
+function track(dt){
+  if(state!=='battle')return;const act=beys.filter(b=>b.kind==='cam');
+  const free=[...blobs];
+  // new beys: two-player start assigns by side (left = 1P)
+  const wait=act.filter(b=>!b.on);
+  const tracked=act.filter(b=>b.on);
+  const pairs=[];for(const b of tracked)for(const q of free)pairs.push([Math.hypot(b.x+b.vx*dt-q.x,b.y+b.vy*dt-q.y)+(tracked.length===2?look(b,q):0),b,q]);
+  if(tracked.length===2&&free.length>=2){ // choose best joint assignment
+    let best=1e9,sel;for(const q of free)for(const r of free)if(q!==r){const c=pairs.find(p=>p[1]===tracked[0]&&p[2]===q)[0]+pairs.find(p=>p[1]===tracked[1]&&p[2]===r)[0];if(c<best){best=c;sel=[q,r]}}
+    pairs.length=0;tracked.forEach((b,i)=>pairs.push([Math.hypot(b.x+b.vx*dt-sel[i].x,b.y+b.vy*dt-sel[i].y),b,sel[i]]));
+  }
+  pairs.sort((a,b)=>a[0]-b[0]);const ub=new Set,uq=new Set;
+  for(const[,b,q]of pairs){if(ub.has(b)||uq.has(q)||Math.hypot(b.x+b.vx*dt-q.x,b.y+b.vy*dt-q.y)>230+b.lost*600)continue;ub.add(b);uq.add(q);
+    const ix=(q.x-b.x)/dt,iy=(q.y-b.y)/dt,k=b.lost>.1?0:.45;b.vx+=(ix-b.vx)*k;b.vy+=(iy-b.vy)*k;b.x=q.x;b.y=q.y;b.lost=0;if(q.n<expA*1.5&&!tracked.some(t=>t!==b&&Math.hypot(t.x-b.x,t.y-b.y)<200))b.lk=b.lk==null?q.lk:b.lk+(q.lk-b.lk)*.02;}
+  for(const b of tracked)if(!ub.has(b)){const o=tracked.find(t=>t!==b);
+    if(o&&ub.has(o)&&Math.hypot(o.x-b.x,o.y-b.y)<170){b.lost=Math.min(b.lost+dt,.5);b.vx=o.vx;b.vy=o.vy;b.x+=(o.x-b.x)*.05;b.y+=(o.y-b.y)*.05} // merged blobs
+    else{b.lost+=dt;b.vx*=.9;b.vy*=.9;b.x+=b.vx*dt;b.y+=b.vy*dt}}
+  const rest=free.filter(q=>!uq.has(q)&&!tracked.some(b=>Math.hypot(b.x-q.x,b.y-q.y)<110)&&q.n>expA*.4);
+  if(wait.length&&rest.length){const add=(b,q)=>{b.on=true;b.x=q.x;b.y=q.y;b.lost=0};
+    if(wait.length===2){if(rest.length>=2){const[a,b]=rest.slice(0,2).sort((a,b)=>a.x-b.x);add(wait[0],a);add(wait[1],b)}else{seen=seen||bt;if(bt-seen>.4){add(wait[rest[0].x<0?0:1],rest[0]);seen=null}}}
+    else add(wait[0],rest[0]);}
+}
+cc.onpointerdown=e=>{if(!camOn){msg('先に「カメラ開始」を押してください');return}if(taps.length>=4)taps=[];const r=cc.getBoundingClientRect();taps.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);
+  if(taps.length===4){cfg.cam=taps;save();calcCam();msg(camH?'次に「背景を記録」を押してください':'位置が重なっています。タップし直してください')}else msg('つぎは '+['','右','下','左'][taps.length]+' をタップ')};
+
+/* ---------- controls ---------- */
+$('det').value=cfg.det;$('det').onchange=e=>{cfg.det=e.target.value;bg=null;save();msg('背景を記録し直してください')};
+const syncMode=()=>document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===cfg.mode));
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{cfg.mode=b.dataset.mode;save();syncMode();state='idle'});
+const toggleSet=()=>$('set').classList.toggle('open'),full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{});
+$('go').onclick=e=>{start();e.target.blur()};$('open').onclick=toggleSet;$('close').onclick=toggleSet;$('full').onclick=full;
+$('warp').onclick=()=>{document.body.classList.add('warp');$('set').classList.remove('open');$('done').style.display=''};$('done').onclick=()=>{document.body.classList.remove('warp');$('done').style.display='none'};$('unwarp').onclick=()=>{cfg.warp=null;save();layout()};
+$('camon').onclick=camStart;$('camoff').onclick=()=>{camStop();state='idle';msg('デモ表示に戻しました')};
+$('retap').onclick=()=>{taps=[];camH=null;msg('上 からタップしてください')};
+$('bg').onclick=()=>{if(!camOn){msg('先に「カメラ開始」を押してください');return}if(!camH){msg('先に、ふちの4か所をタップしてください');return}state='idle';bg=null;calib={ph:0,n:0,t:performance.now()+700,s:[]};msg('記録中です。スタジアムに触らないでください')};
+for(const k of['th','lat','cm','dash']){$(k).value=cfg[k];$('v_'+k).textContent=cfg[k];$(k).oninput=e=>{cfg[k]=+e.target.value;$('v_'+k).textContent=cfg[k];save()}}
+for(const k of['vis','snd','auto']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
+for(const k of['n0','n1']){$(k).value=cfg[k];$(k).oninput=e=>{cfg[k]=e.target.value;save()}}
+addEventListener('keydown',e=>{if(e.target.matches('input[type=text],select'))return;
+  if(e.code==='Space'){e.preventDefault();start()}else if(e.key==='s')toggleSet();else if(e.key==='f')full();else if(e.key==='h'){document.body.classList.toggle('hide');layout()}
+  else if(e.key==='1')finish(0,'判定');else if(e.key==='2')finish(1,'判定')});
+layout();syncMode();requestAnimationFrame(loop);
+</script></body></html>

@@ -6,10 +6,16 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eef6ff;overflow:hidden;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;touch-action:manipulation}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#ar{position:absolute;display:none}.arv #ar{display:block}.arv #stage{mix-blend-mode:screen}
+#hud,#tip{position:fixed;left:0;right:0;z-index:4;pointer-events:none;display:none;text-shadow:0 1px 4px #000}
+#hud{top:calc(8px + env(safe-area-inset-top));padding:0 max(14px,env(safe-area-inset-left));justify-content:space-between;font-size:17px;white-space:pre-line}#hud b:last-child{text-align:right}.arv #hud{display:flex}
+#tip{top:calc(64px + env(safe-area-inset-top));text-align:center;color:#ffe23d;font-weight:700;font-size:15px;padding:0 16px}.arv #tip{display:block}
+.arv.play #ar{filter:brightness(.55)}.arv.warp #bar>:not(#done){display:none}
+.arv .pj{display:none}.pjv .av{display:none}
 .h{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:3px solid #ffe23d;border-radius:50%;color:#ffe23d;display:none;place-items:center;font-weight:800;font-size:14px;touch-action:none;cursor:grab;background:#0008;z-index:3}
 .warp .h{display:grid}
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 10px calc(10px + env(safe-area-inset-bottom));z-index:5;transition:opacity .3s}
-.hide #bar,.play #bar{opacity:0;pointer-events:none}
+.hide #bar,.quiet #bar{opacity:0;pointer-events:none}
 button,select,input[type=text]{font:inherit;font-size:15px;color:#eef6ff;background:#131a26;border:1px solid #3b4a63;border-radius:6px;padding:10px 14px;min-height:44px}
 button{cursor:pointer;font-weight:700}
 button.on{background:#ffe23d;color:#111;border-color:#ffe23d}
@@ -25,27 +31,30 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .row{display:flex;gap:8px;flex-wrap:wrap}
 #msg{min-height:1.6em;color:#ffe23d;font-weight:700}
 </style></head><body>
-<canvas id="stage"></canvas>
+<canvas id="ar"></canvas><canvas id="stage"></canvas><div id="hud"><b></b><b></b></div><div id="tip" role="status"></div>
 <div class="h" data-i="0">上</div><div class="h" data-i="1">右</div><div class="h" data-i="2">下</div><div class="h" data-i="3">左</div>
 <div id="bar">
-<button id="done" class="on" style="display:none">位置合わせを終わる</button><button id="go" class="on">スタート</button>
+<button id="done" class="on" style="display:none">位置合わせを終わる</button><button id="cal" class="av">位置を合わせる</button><button id="bg2" class="av">背景を記録</button><button id="go" class="on">スタート</button>
 <button data-mode="battle">2人バトル</button><button data-mode="game">1人ゲーム</button>
 <button id="open">設定</button><button id="full">全画面</button>
 </div>
 <div id="set" aria-label="設定">
 <div class="row" style="justify-content:space-between"><b style="font-size:18px">設定</b><button id="close">閉じる</button></div>
 <div id="msg" role="status"></div>
-<h2>1. 投影をスタジアムに合わせる</h2>
+<h2>表示のしかた</h2>
+<select id="view" aria-label="表示のしかた"><option value="ar">画面にカメラ映像と光を重ねる（プロジェクターなし）</option><option value="pj">プロジェクターで投影する</option></select>
+<div class="pj"><h2>1. 投影をスタジアムに合わせる</h2>
 <p>黄色い4つの丸を、本物のスタジアムのふちの上・右・下・左へドラッグします。</p>
 <div class="row"><button id="warp">位置合わせ</button><button id="unwarp">リセット</button></div>
-<h2>2. カメラをつなぐ</h2>
-<select id="det" aria-label="カメラの種類"><option value="green">iPhoneなど普通のカメラ（緑で検出）</option><option value="ir">赤外線カメラ</option></select><div style="height:8px"></div>
+</div><h2>2. カメラをつなぐ</h2>
+<select id="det" class="pj" aria-label="カメラの種類"><option value="green">iPhoneなど普通のカメラ（緑で検出）</option><option value="ir">赤外線カメラ</option></select><div style="height:8px"></div>
 <select id="dev" aria-label="カメラ"><option value="">標準のカメラ</option></select>
 <div class="row" style="margin:8px 0"><button id="camon">カメラ開始</button><button id="camoff">デモに戻す</button></div>
-<canvas id="cam" width="320" height="240"></canvas>
+<p class="av">カメラが動いたら設定を閉じ、「位置を合わせる」→「背景を記録」→「スタート」の順に押します。</p>
+<div class="pj"><canvas id="cam" width="320" height="240"></canvas>
 <p id="tap">映像の中で、スタジアムのふちを 上→右→下→左 の順にタップします。</p>
 <div class="row"><button id="retap">タップし直す</button><button id="bg">背景を記録</button></div>
-<p>背景の記録は、コマも手も入っていない状態で行います。普通のカメラでは、続けて赤と青の光を投影し、色のもれを測ります。部屋には弱い白い照明を残してください。白いコマは床と見分けられないので、色の濃いコマを使います。</p>
+<p>背景の記録は、コマも手も入っていない状態で行います。普通のカメラでは、続けて赤と青の光を投影し、色のもれを測ります。部屋には弱い白い照明を残してください。白いコマは床と見分けられないので、色の濃いコマを使います。</p></div>
 <h2>3. 調整</h2>
 <label>検出しきい値 <b id="v_th"></b><input type="range" id="th" min="8" max="90"></label>
 <label>先読み（遅延の補正） <b id="v_lat"></b>ms<input type="range" id="lat" min="0" max="200" step="5"></label>
@@ -64,10 +73,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 const $=id=>document.getElementById(id), cv=$('stage'), g=cv.getContext('2d');
 const COL=['#19e3ff','#ff3f62'], YEL='#ffe23d', R=440, TAU=Math.PI*2;
 let W=1600,H=1000,CX=800,CY=500;
-const cfg={th:28,lat:70,cm:39,dash:15,det:/iPhone|iPad|Android/.test(navigator.userAgent)?'green':'ir',auto:false,vis:false,snd:true,n0:'BLADER 1',n1:'BLADER 2',mode:'battle',warp:null,cam:null};
+const cfg={th:28,lat:70,cm:39,dash:15,view:/iPhone|iPad|Android/.test(navigator.userAgent)?'ar':'pj',det:/iPhone|iPad|Android/.test(navigator.userAgent)?'green':'ir',auto:false,vis:false,snd:true,n0:'BLADER 1',n1:'BLADER 2',mode:'battle',warp:null,cam:null};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('xrstadium')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('xrstadium',JSON.stringify(cfg))}catch(e){}};
-const msg=t=>$('msg').textContent=t;
+const msg=t=>{$('msg').textContent=t;$('tip').textContent=t};
+const AR=()=>cfg.view==='ar'&&camOn;
 
 /* ---------- homography ---------- */
 function solveH(s,d){ // 4 point pairs -> 3x3
@@ -81,12 +91,16 @@ function solveH(s,d){ // 4 point pairs -> 3x3
 }
 const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
 const ref=()=>[[CX,CY-R],[CX+R,CY],[CX,CY+R],[CX-R,CY]];
+let off=[0,0],vr=[0,0,1,1];
 function corners(){
+  if(AR()&&taps.length===4)return taps.map(p=>[vr[0]+(p[0]+off[0]/PW)*vr[2],vr[1]+(p[1]+off[1]/PH)*vr[3]]);
   if(cfg.warp)return cfg.warp.map(p=>[p[0]*innerWidth,p[1]*innerHeight]);
   const availH=innerHeight-(document.body.classList.contains('hide')?0:70), s=Math.min(innerWidth/W,availH/H), ox=(innerWidth-W*s)/2, oy=(availH-H*s)/2;
   return ref().map(p=>[ox+p[0]*s,oy+p[1]*s]);
 }
 function layout(){
+  document.body.classList.toggle('arv',AR());document.body.classList.toggle('pjv',cfg.view!=='ar');
+  if(AR()){const k=Math.min(innerWidth/PW,(innerHeight-66)/PH);vr=[(innerWidth-PW*k)/2,(innerHeight-66-PH*k)/2,PW*k,PH*k];const a=$('ar').style;a.left=vr[0]+'px';a.top=vr[1]+'px';a.width=vr[2]+'px';a.height=vr[3]+'px'}
   const portrait=innerHeight>innerWidth;
   W=portrait?1000:1600;H=portrait?1560:1000;CX=W/2;CY=H/2;
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
@@ -98,6 +112,7 @@ addEventListener('resize',()=>{layout();camH=null;calcCam()});
 document.querySelectorAll('.h').forEach((e,i)=>{
   e.onpointerdown=ev=>e.setPointerCapture(ev.pointerId);
   e.onpointermove=ev=>{if(!e.hasPointerCapture(ev.pointerId))return;
+    if(AR()){taps[i]=[(ev.clientX-vr[0])/vr[2],(ev.clientY-vr[1])/vr[3]];off=[0,0];cfg.cam=taps;bg=null;calcCam();layout();return}
     if(!cfg.warp)cfg.warp=corners().map(p=>[p[0]/innerWidth,p[1]/innerHeight]);
     cfg.warp[i]=[ev.clientX/innerWidth,ev.clientY/innerHeight];layout();};
   e.onpointerup=save;
@@ -118,7 +133,9 @@ let state='idle',stT=0,beys=[newBey(0,'sim'),newBey(1,'sim')],sparks=[],waves=[]
 let camOn=false,time=0;
 const toMs=v=>v/(2*R)*cfg.cm/100;
 function start(){
-  if(camOn&&!(camH&&bg)){msg('先に、ふちのタップと背景の記録をしてください');$('set').classList.add('open');return;}
+  if(cfg.view==='ar'&&!camOn&&!$('go').dataset.demo){$('go').dataset.demo=1;camStart();return}
+  if(camOn&&!(camH&&bg)){msg(AR()?'先に「背景を記録」を押してください':'先に、ふちのタップと背景の記録をしてください');if(!AR())$('set').classList.add('open');return;}
+  if(AR())msg('');
   const k=camOn?'cam':'sim';
   beys=[newBey(0,k),newBey(1,cfg.mode==='game'?'virtual':k)];sparks=[];waves=[];winner=-1;state='count';stT=0;lastCount=9;bt=0;
 }
@@ -143,7 +160,7 @@ function simulate(b,dt){
   b.hp-=dt*(b.kind==='virtual'?1.2:2.6);
 }
 const shown=b=>{ // where the light goes: predicted position for camera beys
-  if(b.kind!=='cam')return[b.x,b.y];
+  if(b.kind!=='cam'||AR())return[b.x,b.y];
   let x=b.x+b.vx*cfg.lat/1000,y=b.y+b.vy*cfg.lat/1000;const r=Math.hypot(x,y);if(r>R*.95){x*=R*.95/r;y*=R*.95/r}return[x,y];};
 function hit(a,b,rel){
   const x=(a.x+b.x)/2,y=(a.y+b.y)/2,p=Math.min(1,rel/2200);hitCd=.14;a.hits++;b.hits++;flash=Math.max(flash,p*.5);
@@ -227,6 +244,8 @@ function panel(b){
       for(let j=0;j<5;j++){g.fillStyle=j<n?c:'#1b2636';g.fillRect(w-150+j*31,yy-11,25,22)}});}
   g.restore();
 }
+function hud(){beys.forEach((b,i)=>{const e=$('hud').children[i],v=b.kind==='virtual';e.style.color=COL[i];
+  const t=(v?'バーチャル':i?cfg.n1:cfg.n0)+'\n'+(state==='idle'?'':b.kind==='cam'&&(!b.on||b.lost>.15)?'さがしています':toMs(b.sp).toFixed(1)+' m/s　ヒット '+b.hits+(v?'　体力 '+Math.max(0,Math.round(b.hp)):''));if(e.textContent!==t)e.textContent=t})}
 function draw(){
   g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
   g.save();g.translate(CX,CY);floor();beys.forEach(drawBey);
@@ -239,55 +258,93 @@ function draw(){
   if(state==='battle'&&stT<1){g.globalAlpha=1-stT;text('GO SHOOT!',0,0,130+50*stT,'#fff');g.globalAlpha=1}
   if(state==='result'&&stT>.5){const lose=cfg.mode==='game'&&winner===1;g.fillStyle='#000c';g.fillRect(-R*.86,-120,R*1.72,240);
     text(winner<0?'ひきわけ':lose?'ざんねん！':(winner?cfg.n1:cfg.n0)+' WIN!',0,-28,winner<0||lose?110:Math.min(100,1150/((winner?cfg.n1:cfg.n0).length+5)),winner<0?YEL:COL[winner]);text(reason+'　'+bt.toFixed(1)+'秒',0,66,40,'#fff');}
-  if(state==='idle'){text('XR STADIUM',0,-20,112,'#fff');text(cfg.mode==='game'?'1人ゲーム':'2人バトル',0,66,46,YEL)}
+  if(state==='idle'&&!AR()){text('XR STADIUM',0,-20,112,'#fff');text(cfg.mode==='game'?'1人ゲーム':'2人バトル',0,66,46,YEL)}
   if(document.body.classList.contains('warp')){circle(R,YEL,6);g.beginPath();g.moveTo(-R,0);g.lineTo(R,0);g.moveTo(0,-R);g.lineTo(0,R);g.stroke()}
-  g.restore();beys.forEach(panel);
-  if(calib){g.fillStyle='#000';g.fillRect(0,0,W,H);if(calib.ph){g.fillStyle=calib.ph===1?'#f00':'#00f';g.beginPath();g.arc(CX,CY,R,0,TAU);g.fill()}}
-  else if(cfg.det==='green'&&camOn){g.globalCompositeOperation='multiply';g.fillStyle='#f0f';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'} // project no green
+  g.restore();if(AR())hud();else beys.forEach(panel);
+  if(calib&&!AR()){g.fillStyle='#000';g.fillRect(0,0,W,H);if(calib.ph){g.fillStyle=calib.ph===1?'#f00':'#00f';g.beginPath();g.arc(CX,CY,R,0,TAU);g.fill()}}
+  else if(cfg.det==='green'&&camOn&&!AR()){g.globalCompositeOperation='multiply';g.fillStyle='#f0f';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'} // project no green
 }
 let last=performance.now(),moved=0;for(const k of['pointermove','pointerdown'])addEventListener(k,()=>moved=performance.now());
 
-function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;document.body.classList.toggle('play',!!document.fullscreenElement&&(state==='count'||state==='battle')&&n-moved>2500);update(dt);draw();requestAnimationFrame(loop)}
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;{const c=document.body.classList,p=state==='count'||state==='battle';c.toggle('play',p||state==='result');c.toggle('quiet',(AR()||!!document.fullscreenElement)&&p&&n-moved>2500)}update(dt);draw();requestAnimationFrame(loop)}
 
 /* ---------- camera tracking ---------- */
 const video=$('video'),cc=$('cam'),cx=cc.getContext('2d'),PW=320;let PH=240;
 const pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
 const LIN=Float32Array.from({length:256},(_,i)=>Math.pow(i/255,2.2)*255);
-let calib=null,ka=0,kb=0,camH=null,mask=null,bg=null,lastFrame=0,prevT=0,taps=cfg.cam||[],minA=20,expA=80,blobs=[],stream=null,seen=null,fps=0;
+let solveInv=null,calib=null,ka=0,kb=0,camH=null,mask=null,bg=null,lastFrame=0,prevT=0,taps=cfg.cam||[],minA=20,expA=80,blobs=[],stream=null,seen=null,fps=0;
 function calcCam(){
   if(taps.length<4){camH=null;return}
-  camH=solveH(taps.map(p=>[p[0]*PW,p[1]*PH]),ref().map(p=>[p[0]-CX,p[1]-CY]));if(!camH)return;
-  mask=new Uint8Array(PW*PH);let n=0;for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const[a,b]=ap(camH,x,y);if(a*a+b*b<(R*.97)**2){mask[y*PW+x]=1;n++}}
+  const A=taps.map(p=>[p[0]*PW,p[1]*PH]),B=ref().map(p=>[p[0]-CX,p[1]-CY]);camH=solveH(A,B);solveInv=solveH(B,A);if(!camH)return;
+  mask=new Uint8Array(PW*PH);let n=0;for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const[a,b]=ap(camH,x,y);if(x>3&&y>3&&x<PW-4&&y<PH-4&&a*a+b*b<(R*.97)**2){mask[y*PW+x]=1;n++}}
   expA=n*.0145;minA=Math.max(6,expA*.22);
 }
+const AR0=()=>cfg.view==='ar';
+function size(){ // also runs when the phone is rotated
+  PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;cc.width=PW;cc.height=PH;$('ar').width=video.videoWidth;$('ar').height=video.videoHeight;bg=null;calib=null;off=[0,0];
+  if(AR0()){const k=.4*Math.min(PW,PH);taps=[[.5,.5-k/PH],[.5+k/PW,.5],[.5,.5+k/PH],[.5-k/PW,.5]]}calcCam();layout();}
+video.addEventListener('resize',()=>{if(camOn&&video.videoWidth&&Math.abs(PH-PW*video.videoHeight/video.videoWidth)>2){size();state='idle';if(AR0())aim()}});
+function aim(){document.body.classList.add('warp');$('done').style.display='';$('set').classList.remove('open');msg('黄色い丸4つを、スタジアムのふちに合わせてください')}
 async function camStart(){
   if(!navigator.mediaDevices?.getUserMedia){msg('この開き方ではカメラを使えません。ファイルを直接開かず、https:// で始まるURLをSafariで開いてください');return}
-  try{camStop();stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...($('dev').value?{deviceId:{exact:$('dev').value}}:{facingMode:'environment'}),width:{ideal:640},height:{ideal:480},frameRate:{ideal:120}}});
+  try{camStop();stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...($('dev').value?{deviceId:{exact:$('dev').value}}:{facingMode:'environment'}),width:{ideal:AR0()?1280:640},height:{ideal:AR0()?720:480},frameRate:{ideal:AR0()?60:120}}});
     video.srcObject=stream;await video.play();camOn=true;navigator.wakeLock?.request('screen').catch(()=>{});state='idle';
-    PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;cc.width=PW;cc.height=PH;bg=null;calcCam();
+    size();
     const f=stream.getVideoTracks()[0].getSettings().frameRate;msg('カメラ接続中（'+Math.round(f||0)+'fps）');
     const d=(await navigator.mediaDevices.enumerateDevices()).filter(q=>q.kind==='videoinput'),cur=$('dev').value;
     $('dev').replaceChildren(new Option('標準のカメラ',''),...d.map((q,i)=>new Option(q.label||'カメラ'+(i+1),q.deviceId)));$('dev').value=cur;
+    if(AR0())aim();
     const s=stream;const tick=()=>{if(stream!==s)return;process();video.requestVideoFrameCallback?video.requestVideoFrameCallback(tick):requestAnimationFrame(tick)};tick();
   }catch(e){msg('カメラを開けませんでした（'+e.name+'）')}
 }
-function camStop(){stream?.getTracks().forEach(t=>t.stop());stream=null;camOn=false}
+let pts=[],prevOff=0,shake=0;
+function camStop(){stream?.getTracks().forEach(t=>t.stop());stream=null;camOn=false;layout()}
+// pixel features: AR = full colour, projector+normal camera = leak-corrected green, infrared = brightness
+const mode=()=>AR()?'ar':cfg.det, NC=()=>mode()==='ar'?3:1;
+function feats(d,N){const m=mode(),nc=NC(),F=new Float32Array(N*nc);
+  if(m==='ar')for(let i=0;i<N;i++){F[i*3]=d[i*4];F[i*3+1]=d[i*4+1];F[i*3+2]=d[i*4+2]}
+  else if(m==='green')for(let i=0;i<N;i++)F[i]=LIN[d[i*4+1]]-ka*LIN[d[i*4]]-kb*LIN[d[i*4+2]];
+  else for(let i=0;i<N;i++)F[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;return F}
+function edgePts(){ // strong edges of the empty scene, used to cancel small camera movement
+  const a=[];for(let y=12;y<PH-12;y+=2)for(let x=12;x<PW-12;x+=2){const i=(y*PW+x)*3+1,gx=Math.abs(bg[i+3]-bg[i-3])+Math.abs(bg[i+PW*3]-bg[i-PW*3]);if(gx>18)a.push([gx,x,y])}
+  a.sort((p,q)=>q[0]-p[0]);const st=Math.max(1,a.length/1400);pts=[];for(let k=0;k<a.length;k+=st)pts.push(a[k|0])}
+function stabilise(F){ if(pts.length<80)return;let best=1e9,bo=off;
+  for(let dy=-3;dy<4;dy++)for(let dx=-3;dx<4;dx++){const ox=off[0]+dx,oy=off[1]+dy;let c=(dx*dx+dy*dy)*.02,n=0;
+    for(const[,x,y]of pts){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=PW||Y>=PH)continue;c+=Math.min(40,Math.abs(F[(Y*PW+X)*3+1]-bg[(y*PW+x)*3+1]))/pts.length;n++}
+    if(n>pts.length*.6&&c<best){best=c;bo=[ox,oy]}}
+  shake+=(best-shake)*.05;if(bo[0]!==off[0]||bo[1]!==off[1]){off=bo;layout()}}
 function process(){
   const now=performance.now(),dt=Math.min(.1,(now-prevT)/1000)||.016;prevT=now;lastFrame=now;fps+=(1/dt-fps)*.05;
-  grab();const im=px.getImageData(0,0,PW,PH),d=im.data,N=PW*PH,gray=new Float32Array(N),green=cfg.det==='green';
+  grab();if(AR())$('ar').getContext('2d').drawImage(video,0,0);
+  const d=px.getImageData(0,0,PW,PH).data,N=PW*PH,m=mode(),nc=NC();
   if(calib&&!calibStep(d,N,now))return preview();
-  if(green&&bg){ // remove projected red/blue that leaks into green, then cancel auto-exposure drift
-    const h=new Uint16Array(400);let n=0;
-    for(let i=0;i<N;i++){gray[i]=LIN[d[i*4+1]]-ka*LIN[d[i*4]]-kb*LIN[d[i*4+2]];if(mask&&mask[i]&&bg[i]>1&&!(i%5)){h[Math.max(0,Math.min(399,gray[i]/bg[i]*100|0))]++;n++}}
-    let c=0,m=0;while(m<399&&(c+=h[m])<n/2)m++;const gain=Math.max(.2,(m+.5)/100);for(let i=0;i<N;i++)gray[i]/=gain;
-  }else for(let i=0;i<N;i++)gray[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
   blobs=[];
-  if(bg&&mask&&camH){const m=new Uint8Array(N),st=[];for(let i=0;i<N;i++)m[i]=mask[i]&&(green?bg[i]-gray[i]>cfg.th/100*(bg[i]+2):Math.abs(gray[i]-bg[i])>cfg.th)?1:0;
-    for(let i=0;i<N;i++)if(m[i]){let n=0,sx=0,sy=0,sl=0;st.push(i);m[i]=0;
-      while(st.length){const p=st.pop(),x=p%PW,y=p/PW|0;n++;sx+=x;sy+=y;sl+=gray[p]/(bg[p]+2);
-        for(let oy=-1;oy<2;oy++)for(let ox=-1;ox<2;ox++){const X=x+ox,Y=y+oy;if(X>=0&&Y>=0&&X<PW&&Y<PH&&m[Y*PW+X]){m[Y*PW+X]=0;st.push(Y*PW+X)}}}
-      if(n>=minA&&n<expA*7){const[x,y]=ap(camH,sx/n,sy/n);blobs.push({x,y,n,lk:sl/n,px:sx/n,py:sy/n})}}
-    blobs.sort((a,b)=>b.n-a.n);blobs.length=Math.min(blobs.length,6);track(dt);}
+  if(bg&&mask&&camH&&bg.length===N*nc){
+    const F=feats(d,N);if(m==='ar')stabilise(F);
+    const ox=off[0],oy=off[1],gc=nc===3?1:0;let gain=1;
+    if(m!=='ir'){const h=new Uint16Array(400);let n=0,c=0,q=0; // cancel auto-exposure drift
+      for(let i=0;i<N;i+=5)if(mask[i]&&bg[i*nc+gc]>1){const X=i%PW+ox,Y=(i/PW|0)+oy;if(X<0||Y<0||X>=PW||Y>=PH)continue;h[Math.max(0,Math.min(399,F[(Y*PW+X)*nc+gc]/bg[i*nc+gc]*100|0))]++;n++}
+      while(q<399&&(c+=h[q])<n/2)q++;gain=Math.max(.2,(q+.5)/100);}
+    const raw=new Uint8Array(N),idx=new Int32Array(N).fill(-1); // everything below is in "recorded background" coordinates
+    for(let i=0;i<N;i++)if(mask[i]){const X=i%PW+ox,Y=(i/PW|0)+oy;if(X<0||Y<0||X>=PW||Y>=PH)continue;const k=idx[i]=(Y*PW+X)*nc,b=i*nc;
+      raw[i]=m==='ar'?(Math.abs(F[k]/gain-bg[b])+Math.abs(F[k+1]/gain-bg[b+1])+Math.abs(F[k+2]/gain-bg[b+2])>cfg.th*2.4?1:0):m==='green'?(bg[b]-F[k]/gain>cfg.th/100*(bg[b]+2)?1:0):Math.abs(F[k]-bg[b])>cfg.th?1:0}
+    const f=new Uint8Array(N),st=[]; // drop thin lines and specks
+    for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x;if(raw[i]&&raw[i-1]+raw[i+1]+raw[i-PW]+raw[i+PW]+raw[i-PW-1]+raw[i-PW+1]+raw[i+PW-1]+raw[i+PW+1]>=5)f[i]=1}
+    const dia=2*Math.sqrt(expA/Math.PI);
+    for(let i=0;i<N;i++)if(f[i]){let n=0,sx=0,sy=0,x0=1e9,x1=0,y0=1e9,y1=0,edge=0;const lk=[0,0,0];st.push(i);f[i]=0;
+      while(st.length){const p=st.pop(),x=p%PW,y=p/PW|0;n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+        if(!mask[p-3]||!mask[p+3]||!mask[p-3*PW]||!mask[p+3*PW])edge++;
+        for(let c=0;c<nc;c++)lk[c]+=F[idx[p]+c]/gain/(nc===3?255:bg[p]+2);
+        for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const q=p+a*PW+b;if(f[q]){f[q]=0;st.push(q)}}}
+      const w=x1-x0+1,h=y1-y0+1;
+      if(n>=minA&&n<expA*5&&n>w*h*.38&&Math.max(w,h)<dia*3.2){const[x,y]=ap(camH,sx/n,sy/n);blobs.push({x,y,n,edge:edge>n*.12,lk:lk.map(v=>v/n),px:sx/n,py:sy/n})}}
+    blobs.sort((a,b)=>Math.abs(Math.log(a.n/expA))-Math.abs(Math.log(b.n/expA)));blobs.length=Math.min(blobs.length,6);track(dt);
+    if(m==='ar'){ // follow slow light changes; forget things that stay put and are not a top
+      const near=beys.filter(b=>b.kind==='cam'&&b.on).map(b=>ap(solveInv,b.x,b.y)),R2=(dia*1.3)**2,learn=state==='battle'&&bt>1.5&&beys.every(b=>b.kind!=='cam'||b.on);
+      for(let i=0;i<N;i++)if(idx[i]>=0){let a=raw[i]?(learn?.012:0):.02;if(raw[i]&&a)for(const q of near)if((i%PW-q[0])**2+((i/PW|0)-q[1])**2<R2)a=0;
+        if(a)for(let c=0;c<3;c++)bg[i*3+c]+=(F[idx[i]+c]/gain-bg[i*3+c])*a}
+      if(shake>15&&state==='idle')msg('iPhoneが動きました。固定して、背景を記録し直してください');}
+  }
   preview();
 }
 function grab(){px.drawImage(video,0,0,PW,PH)}
@@ -296,38 +353,43 @@ function preview(){
     if(taps.length){cx.beginPath();taps.forEach((p,i)=>cx[i?'lineTo':'moveTo'](p[0]*PW,p[1]*PH));if(taps.length===4)cx.closePath();cx.stroke();taps.forEach(p=>cx.fillRect(p[0]*PW-3,p[1]*PH-3,6,6))}
     cx.strokeStyle='#4dff88';blobs.forEach(b=>{cx.beginPath();cx.arc(b.px,b.py,Math.sqrt(b.n/Math.PI)+4,0,TAU);cx.stroke()})}
 }
-function calibStep(d,N,now){ // black -> red -> blue; returns true when finished
-  const c=calib;if(now<c.t)return false;const S=c.s[c.ph]||(c.s[c.ph]=[0,1,2].map(()=>new Float32Array(N)));
-  for(let i=0;i<N;i++)for(let k=0;k<3;k++)S[k][i]+=(cfg.det==='green'?LIN[d[i*4+k]]:d[i*4+k])/20;
+function calibStep(d,N,now){ // empty stadium; with a projector also red and blue fields
+  const c=calib,m=mode();if(now<c.t)return false;const S=c.s[c.ph]||(c.s[c.ph]=[0,1,2].map(()=>new Float32Array(N)));
+  for(let i=0;i<N;i++)for(let k=0;k<3;k++)S[k][i]+=(m==='green'?LIN[d[i*4+k]]:d[i*4+k])/20;
   if(++c.n<20)return false;c.n=0;c.t=now+700;
-  if(cfg.det==='green'&&c.ph<2){c.ph++;return false}
-  const[K,A,B]=c.s;bg=new Float32Array(N);calib=null;
-  if(!A){for(let i=0;i<N;i++)bg[i]=(K[0][i]*3+K[1][i]*6+K[2][i])/10;msg('背景を記録しました。スタートできます');return true}
+  if(m==='green'&&c.ph<2){c.ph++;return false}
+  const[K,A,B]=c.s;calib=null;off=[0,0];shake=0;
+  if(m==='ar'){bg=new Float32Array(N*3);for(let i=0;i<N;i++)for(let k=0;k<3;k++)bg[i*3+k]=K[k][i];edgePts();layout();msg('記録しました。「スタート」を押してください');return true}
+  bg=new Float32Array(N);
+  if(m==='ir'){for(let i=0;i<N;i++)bg[i]=(K[0][i]*3+K[1][i]*6+K[2][i])/10;msg('背景を記録しました。スタートできます');return true}
   const D=q=>[0,1,2].map(k=>{let t=0;for(let i=0;i<N;i++)if(mask[i])t+=q[k][i]-K[k][i];return t}),[r1,g1,b1]=D(A),[r2,g2,b2]=D(B),det=r1*b2-r2*b1;
-  ka=det>0?Math.max(0,Math.min(.8,(g1*b2-g2*b1)/det)):0;kb=det>0?Math.max(0,Math.min(.8,(r1*g2-r2*g1)/det)):0;
-  let lum=0,n=0;for(let i=0;i<N;i++){bg[i]=K[1][i]-ka*K[0][i]-kb*K[2][i];if(mask[i]){lum+=bg[i];n++}}
+  let base=0,lum=0,n=0;for(let i=0;i<N;i++)if(mask[i]){base+=K[1][i];n++}
+  const seen=r1>base*.08&&b2>base*.08&&det>0; // was the projected light really there?
+  ka=seen?Math.max(0,Math.min(.8,(g1*b2-g2*b1)/det)):0;kb=seen?Math.max(0,Math.min(.8,(r1*g2-r2*g1)/det)):0;
+  for(let i=0;i<N;i++){bg[i]=K[1][i]-ka*K[0][i]-kb*K[2][i];if(mask[i])lum+=bg[i]}
   if(lum/n<2){bg=null;msg('暗すぎます。白い照明を少し足して、もう一度記録してください')}
-  else msg('記録しました（色のもれ 赤'+Math.round(ka*100)+'%・青'+Math.round(kb*100)+'%）。スタートできます');
+  else msg(seen?'記録しました（色のもれ 赤'+Math.round(ka*100)+'%・青'+Math.round(kb*100)+'%）。スタートできます':'投影の光が見えません。プロジェクターなしなら、表示を「画面に重ねる」にしてください');
   return true;}
-const look=(b,q)=>b.lk==null||q.n>expA*1.7?0:Math.min(400,Math.abs(b.lk-q.lk)*600);
+const look=(b,q)=>b.lk==null||q.n>expA*1.7?0:Math.min(400,Math.hypot(...q.lk.map((v,k)=>v-b.lk[k]))*600);
 function track(dt){
   if(state!=='battle')return;const act=beys.filter(b=>b.kind==='cam');
   const free=[...blobs];
   // new beys: two-player start assigns by side (left = 1P)
   const wait=act.filter(b=>!b.on);
   const tracked=act.filter(b=>b.on);
-  const pairs=[];for(const b of tracked)for(const q of free)pairs.push([Math.hypot(b.x+b.vx*dt-q.x,b.y+b.vy*dt-q.y)+(tracked.length===2?look(b,q):0),b,q]);
+  const pairs=[];for(const b of tracked)for(const q of free)pairs.push([Math.hypot(b.x+b.vx*dt-q.x,b.y+b.vy*dt-q.y)+(tracked.length===2?look(b,q):0)+Math.abs(Math.log(q.n/expA))*30+(q.edge?40:0),b,q]);
   if(tracked.length===2&&free.length>=2){ // choose best joint assignment
     let best=1e9,sel;for(const q of free)for(const r of free)if(q!==r){const c=pairs.find(p=>p[1]===tracked[0]&&p[2]===q)[0]+pairs.find(p=>p[1]===tracked[1]&&p[2]===r)[0];if(c<best){best=c;sel=[q,r]}}
     pairs.length=0;tracked.forEach((b,i)=>pairs.push([Math.hypot(b.x+b.vx*dt-sel[i].x,b.y+b.vy*dt-sel[i].y),b,sel[i]]));
   }
   pairs.sort((a,b)=>a[0]-b[0]);const ub=new Set,uq=new Set;
   for(const[,b,q]of pairs){if(ub.has(b)||uq.has(q)||Math.hypot(b.x+b.vx*dt-q.x,b.y+b.vy*dt-q.y)>230+b.lost*600)continue;ub.add(b);uq.add(q);
-    const ix=(q.x-b.x)/dt,iy=(q.y-b.y)/dt,k=b.lost>.1?0:.45;b.vx+=(ix-b.vx)*k;b.vy+=(iy-b.vy)*k;b.x=q.x;b.y=q.y;b.lost=0;if(q.n<expA*1.5&&!tracked.some(t=>t!==b&&Math.hypot(t.x-b.x,t.y-b.y)<200))b.lk=b.lk==null?q.lk:b.lk+(q.lk-b.lk)*.02;}
+    const ix=(q.x-b.x)/dt,iy=(q.y-b.y)/dt,k=b.lost>.1?0:.45;b.vx+=(ix-b.vx)*k;b.vy+=(iy-b.vy)*k;b.x=q.x;b.y=q.y;b.lost=0;if(q.n<expA*1.5&&!tracked.some(t=>t!==b&&Math.hypot(t.x-b.x,t.y-b.y)<200))b.lk=b.lk==null?q.lk:b.lk.map((v,k)=>v+(q.lk[k]-v)*.02);}
   for(const b of tracked)if(!ub.has(b)){const o=tracked.find(t=>t!==b);
     if(o&&ub.has(o)&&Math.hypot(o.x-b.x,o.y-b.y)<170){b.lost=Math.min(b.lost+dt,.5);b.vx=o.vx;b.vy=o.vy;b.x+=(o.x-b.x)*.05;b.y+=(o.y-b.y)*.05} // merged blobs
     else{b.lost+=dt;b.vx*=.9;b.vy*=.9;b.x+=b.vx*dt;b.y+=b.vy*dt}}
-  const rest=free.filter(q=>!uq.has(q)&&!tracked.some(b=>Math.hypot(b.x-q.x,b.y-q.y)<110)&&q.n>expA*.4);
+  const rest=free.filter(q=>!uq.has(q)&&!tracked.some(b=>Math.hypot(b.x-q.x,b.y-q.y)<110)&&!q.edge&&q.n>expA*.3&&q.n<expA*2.6);
+  for(const b of tracked)if(b.lost>.45&&rest.length){const q=rest.shift();b.x=q.x;b.y=q.y;b.vx=b.vy=0;b.lost=0} // lost: jump to the best remaining top
   if(wait.length&&rest.length){const add=(b,q)=>{b.on=true;b.x=q.x;b.y=q.y;b.lost=0};
     if(wait.length===2){if(rest.length>=2){const[a,b]=rest.slice(0,2).sort((a,b)=>a.x-b.x);add(wait[0],a);add(wait[1],b)}else{seen=seen||bt;if(bt-seen>.4){add(wait[rest[0].x<0?0:1],rest[0]);seen=null}}}
     else add(wait[0],rest[0]);}
@@ -336,15 +398,16 @@ cc.onpointerdown=e=>{if(!camOn){msg('先に「カメラ開始」を押してく�
   if(taps.length===4){cfg.cam=taps;save();calcCam();msg(camH?'次に「背景を記録」を押してください':'位置が重なっています。タップし直してください')}else msg('つぎは '+['','右','下','左'][taps.length]+' をタップ')};
 
 /* ---------- controls ---------- */
+$('view').value=cfg.view;$('view').onchange=e=>{cfg.view=e.target.value;save();camStop();bg=null;taps=[];camH=null;off=[0,0];state='idle';layout();msg('「カメラ開始」を押してください')};
 $('det').value=cfg.det;$('det').onchange=e=>{cfg.det=e.target.value;bg=null;save();msg('背景を記録し直してください')};
 const syncMode=()=>document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===cfg.mode));
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{cfg.mode=b.dataset.mode;save();syncMode();state='idle'});
 const toggleSet=()=>$('set').classList.toggle('open'),full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{});
 $('go').onclick=e=>{start();e.target.blur()};$('open').onclick=toggleSet;$('close').onclick=toggleSet;$('full').onclick=full;
-$('warp').onclick=()=>{document.body.classList.add('warp');$('set').classList.remove('open');$('done').style.display=''};$('done').onclick=()=>{document.body.classList.remove('warp');$('done').style.display='none'};$('unwarp').onclick=()=>{cfg.warp=null;save();layout()};
+$('warp').onclick=()=>{document.body.classList.add('warp');$('set').classList.remove('open');$('done').style.display=''};$('done').onclick=()=>{document.body.classList.remove('warp');$('done').style.display='none';save();if(AR())msg('コマと手をどけて「背景を記録」を押してください')};$('cal').onclick=()=>camOn?aim():camStart();$('bg2').onclick=()=>$('bg').onclick();$('unwarp').onclick=()=>{cfg.warp=null;save();layout()};
 $('camon').onclick=camStart;$('camoff').onclick=()=>{camStop();state='idle';msg('デモ表示に戻しました')};
 $('retap').onclick=()=>{taps=[];camH=null;msg('上 からタップしてください')};
-$('bg').onclick=()=>{if(!camOn){msg('先に「カメラ開始」を押してください');return}if(!camH){msg('先に、ふちの4か所をタップしてください');return}state='idle';bg=null;calib={ph:0,n:0,t:performance.now()+700,s:[]};msg('記録中です。スタジアムに触らないでください')};
+$('bg').onclick=()=>{if(!camOn){msg('先に「カメラ開始」を押してください');return}if(!camH){msg('先に、ふちの4か所をタップしてください');return}document.body.classList.remove('warp');$('done').style.display='none';state='idle';bg=null;calib={ph:0,n:0,t:performance.now()+700,s:[]};msg('記録中です。スタジアムに触らないでください')};
 for(const k of['th','lat','cm','dash']){$(k).value=cfg[k];$('v_'+k).textContent=cfg[k];$(k).oninput=e=>{cfg[k]=+e.target.value;$('v_'+k).textContent=cfg[k];save()}}
 for(const k of['vis','snd','auto']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
 for(const k of['n0','n1']){$(k).value=cfg[k];$(k).oninput=e=>{cfg[k]=e.target.value;save()}}
